@@ -22,7 +22,18 @@ jobs:
           mkdir /tmp/p
           unzip -q "$(ls *.zip | head -1)" -d /tmp/p
           dirname "$(find /tmp/p -name project.godot | head -1)" > /tmp/dir
-      - name: Godot и шаблоны
+      - name: Сборка APK
+        run: |
+          cd "$(cat /tmp/dir)"
+          mkdir -p build
+          G=/tmp/Godot_v4.8-stable_linux.x86_64
+          timeout 600 $G --headless --path . --import
+          timeout 600 $G --headless --path . --fixed-fps 30 -s res://tools/check.gd 2>&1 | tee /tmp/check.log || true
+          if grep -E -A3 "SCRIPT ERROR|Parse Error" /tmp/check.log; then echo "ОШИБКА В КОДЕ"; exit 1; fi
+          grep -q "ПРОВЕРКА ПРОЙДЕНА" /tmp/check.log
+          timeout 900 $G --headless --path . --export-debug Android build/BoinyaVoinya.apk
+          test -s build/BoinyaVoinya.apk
+          cp build/BoinyaVoinya.apk "$GITHUB_WORKSPACE/"
         run: |
           cd /tmp
           wget -q $REL/Godot_v4.8-stable_linux.x86_64.zip
