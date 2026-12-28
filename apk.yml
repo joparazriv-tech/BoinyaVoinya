@@ -1,62 +1,105 @@
 name: APK
+
 on:
   push:
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+
     env:
       REL: https://github.com/godotengine/godot-builds/releases/download/4.8-stable
       GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /tmp/debug.keystore
       GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
       GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Создание отладочного ключа
+        run: |
+          keytool -genkeypair -v \
+            -keystore /tmp/debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000
+
       - name: Распаковка проекта
         run: |
-          mkdir /tmp/p
+          mkdir -p /tmp/p
           unzip -q "$(ls *.zip | head -1)" -d /tmp/p
           dirname "$(find /tmp/p -name project.godot | head -1)" > /tmp/dir
-      - name: Сборка APK
-        run: |
-          cd "$(cat /tmp/dir)"
-          mkdir -p build
-          G=/tmp/Godot_v4.8-stable_linux.x86_64
-          timeout 600 $G --headless --path . --import
-          timeout 600 $G --headless --path . --fixed-fps 30 -s res://tools/check.gd 2>&1 | tee /tmp/check.log || true
-          if grep -E -A3 "SCRIPT ERROR|Parse Error" /tmp/check.log; then echo "ОШИБКА В КОДЕ"; exit 1; fi
-          grep -q "ПРОВЕРКА ПРОЙДЕНА" /tmp/check.log
-          timeout 900 $G --headless --path . --export-debug Android build/BoinyaVoinya.apk
-          test -s build/BoinyaVoinya.apk
-          cp build/BoinyaVoinya.apk "$GITHUB_WORKSPACE/"
+
+      - name: Godot и шаблоны
         run: |
           cd /tmp
+
           wget -q $REL/Godot_v4.8-stable_linux.x86_64.zip
           unzip -q Godot_v4.8-stable_linux.x86_64.zip
+
           wget -q $REL/Godot_v4.8-stable_export_templates.tpz
           unzip -q Godot_v4.8-stable_export_templates.tpz
-          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
+
+          mkdir -p ~/.local/share/godot/export_templates
+          mkdir -p ~/.config/godot
+
           mv templates ~/.local/share/godot/export_templates/4.8.stable
-          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path="%s"\nexport/android/java_sdk_path="%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.8.tres
-          echo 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 | base64 -d > debug.keystore
+
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path="%s"\nexport/android/java_sdk_path="%s"\n' \
+            "$ANDROID_HOME" "$JAVA_HOME" \
+            > ~/.config/godot/editor_settings-4.8.tres
+
       - name: Сборка APK
         run: |
           cd "$(cat /tmp/dir)"
+
           mkdir -p build
+
           G=/tmp/Godot_v4.8-stable_linux.x86_64
+
           timeout 600 $G --headless --path . --import
-          timeout 600 $G --headless --path . --fixed-fps 30 -s res://tools/check.gd 2>&1 | tee /tmp/check.log || true
-          if grep -E -A3 "SCRIPT ERROR|Parse Error" /tmp/check.log; then echo "ОШИБКА В КОДЕ"; exit 1; fi
+
+          timeout 600 $G --headless --path . --fixed-fps 30 \
+            -s res://tools/check.gd 2>&1 | tee /tmp/check.log || true
+
+          if grep -E -A3 "SCRIPT ERROR|Parse Error" /tmp/check.log; then
+            echo "ОШИБКА В КОДЕ"
+            exit 1
+          fi
+
           grep -q "ПРОВЕРКА ПРОЙДЕНА" /tmp/check.log
-          timeout 900 $G --headless --path . --export-debug Android build/BoinyaVoinya.apk
+
+          echo "Сборка Android..."
+
+          timeout 900 $G --headless --path . \
+            --export-debug "Android" build/BoinyaVoinya.apk
+
           test -s build/BoinyaVoinya.apk
+
+          echo "Сборка Quest 3S..."
+
+          timeout 900 $G --headless --path . \
+            --export-debug "Quest 3S" build/BoinyaVoinya_Quest.apk
+
+          test -s build/BoinyaVoinya_Quest.apk
+
           cp build/BoinyaVoinya.apk "$GITHUB_WORKSPACE/"
+          cp build/BoinyaVoinya_Quest.apk "$GITHUB_WORKSPACE/"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: BoinyaVoinya-apk
-          path: BoinyaVoinya.apk
+          name: BoinyaVoinya-builds
+          path: |
+            BoinyaVoinya.apk
+            BoinyaVoinya_Quest.apk
