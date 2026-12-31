@@ -35,10 +35,19 @@ jobs:
             -keysize 2048 \
             -validity 10000
 
+            - name: Скачать исходники из Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download source \
+            --repo joparazriv-tech/BoinyaVoinya \
+            --pattern '*.zip' \
+            --dir /tmp
+
       - name: Распаковка проекта
         run: |
           mkdir -p /tmp/p
-          unzip -q "$(ls *.zip | head -1)" -d /tmp/p
+          unzip -q "$(find /tmp -maxdepth 1 -name '*.zip' | head -1)" -d /tmp/p
           dirname "$(find /tmp/p -name project.godot | head -1)" > /tmp/dir
 
       - name: Godot и шаблоны
